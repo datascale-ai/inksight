@@ -48,11 +48,14 @@ async def captured_requests(monkeypatch):
 @pytest.mark.parametrize("entrypoint", ["public", "internal", "client"])
 @pytest.mark.parametrize("provider,model,base_url,expected_budget", [
     ("minimax", None, None, 1024),
+    ("minimax", "MiniMax-M4", None, 1024),
     ("minimax", "MiniMax-M3", None, 1024),
     ("minimax", "MiniMax-M2.7", None, 1024),
     ("minimax", "saved-custom-model", None, 120),
     ("openai_compat", "MiniMax-M3.1-Flash", "https://api.minimax.io/v1", 120),
     ("openai_compat", "MiniMax-M3.1-Flash", "https://api.minimaxi.com/v1", 120),
+    ("openai_compat", "MiniMax-M4", "https://api.minimax.io/v1", 120),
+    ("openai_compat", "MiniMax-M4", "https://api.minimaxi.com/v1", 120),
     ("openai_compat", "MiniMax-M3", "https://api.minimaxi.com/v1", 120),
     ("openai_compat", "MiniMax-M2.7", "https://api.minimaxi.com/v1", 120),
     ("openai_compat", "custom-model", "https://custom.example/v1", 120),
@@ -96,7 +99,7 @@ async def test_serialized_text_request(
 
 def test_current_catalog_is_flash_first():
     assert list(content.LLM_CONFIGS["minimax"]["models"]) == [
-        "MiniMax-M3.1-Flash", "MiniMax-M3",
+        "MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3",
     ]
 
 

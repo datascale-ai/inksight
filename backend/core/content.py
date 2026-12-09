@@ -90,6 +90,7 @@ LLM_CONFIGS = {
         "base_url": "https://api.minimax.io/v1",
         "models": {
             "MiniMax-M3.1-Flash": {"name": "MiniMax-M3.1-Flash", "max_tokens": 1024},
+            "MiniMax-M4": {"name": "MiniMax-M4", "max_tokens": 1024},
             "MiniMax-M3": {"name": "MiniMax-M3", "max_tokens": 1024},
         },
     },

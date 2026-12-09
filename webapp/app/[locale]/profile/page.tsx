@@ -261,7 +261,7 @@ export default function ProfilePage() {
       return ["qwen3.5-flash", "deepseek-v3.2", "Moonshot-Kimi-K2-Instruct"];
     }
     if (provider === "minimax") {
-      return ["MiniMax-M3.1-Flash", "MiniMax-M3"];
+      return ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"];
     }
     // 默认 DeepSeek
     return ["deepseek-chat", "deepseek-reasoner"];
@@ -748,6 +748,7 @@ export default function ProfilePage() {
                     </datalist>
                     <datalist id="llm-model-presets">
                       <option value="MiniMax-M3.1-Flash" />
+                      <option value="MiniMax-M4" />
                       <option value="MiniMax-M3" />
                     </datalist>
 
