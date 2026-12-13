@@ -14,7 +14,7 @@ def merge_bin(source, target, env):
         env.PioPlatform().get_package_dir("tool-esptoolpy") or "",
         "esptool.py",
     )
-    output = os.path.join(env.subst("$BUILD_DIR"), "firmware_merged.bin")
+    output = os.path.join(env.subst("$BUILD_DIR"), env.subst("${PIOENV}.bin"))
 
     extra = env.get("FLASH_EXTRA_IMAGES", [])
     print("=== FLASH_EXTRA_IMAGES ===")

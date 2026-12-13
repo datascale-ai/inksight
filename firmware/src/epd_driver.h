@@ -15,6 +15,9 @@ void epdInitFast();
 // Full-screen display with full refresh (clears ghosting, has black-white flash)
 void epdDisplay(const uint8_t *image);
 
+// Dedicated black/white/red panel verification pattern (BWR test builds only).
+void epdDisplayBwrTestPattern();
+
 // Deep clear: multi-cycle black/white flush then display image (eliminates stubborn ghosting)
 void epdDisplayDeepClear(const uint8_t *image);
 
