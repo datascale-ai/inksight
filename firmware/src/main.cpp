@@ -1029,6 +1029,12 @@ void setup() {
     Serial.println("\n=== InkSight ===");
 
     gpioInit();
+#if defined(EPD_BWR_TEST_PATTERN)
+    Serial.println("[EPD] BWR color-plane test pattern build");
+    epdDisplayBwrTestPattern();
+    Serial.println("[EPD] BWR test pattern complete; device parked for observation");
+    while (true) delay(1000);
+#endif
     ctx.wakeupReason = detectWakeupReason();
 
     epdInit();

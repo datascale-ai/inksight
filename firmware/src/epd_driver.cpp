@@ -1,7 +1,7 @@
 #include "epd_driver.h"
 #include "config.h"
 
-#if defined(EPD_PANEL_42_SSD1683_BW) || defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_SSD1683_BW) || defined(EPD_PANEL_42_SSD1683_BWR) || defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
 
 // ── Software SPI (bit-bang) for 4.2" panels ──
 // Avoids Busy Timeout on ESP32-C3 with non-default pins; no GxEPD2 dependency.
@@ -110,7 +110,22 @@ void gpioInit() {
 // ── EPD full init (standard mode) ──
 
 void epdInit() {
-#if defined(EPD_PANEL_42_DKE_RY683)
+#if defined(EPD_PANEL_42_SSD1683_BWR)
+    // Match GxEPD2_420c_GDEY042Z98 initialization sequence.
+    epdReset();
+    epdWaitBusy(45000);
+    epdSendCommand(0x12); // Software reset
+    delay(10);
+    epdSendCommand(0x01); // Driver output control: 300 rows
+    epdSendData((H - 1) & 0xFF);
+    epdSendData((H - 1) >> 8);
+    epdSendData(0x00);
+    epdSendCommand(0x3C); // Border waveform
+    epdSendData(0x05);
+    epdSendCommand(0x18); // Internal temperature sensor
+    epdSendData(0x80);
+    epdSetFullWindow();
+#elif defined(EPD_PANEL_42_DKE_RY683)
     Serial.printf("[EPD-init] begin BUSY=%d\n", digitalRead(PIN_EPD_BUSY));
     epdReset();
     epdWaitBusy();
@@ -420,6 +435,19 @@ void epdDisplay(const uint8_t *image) {
         }
     }
     epdSend2bppAndRefresh(colorBuf);
+#elif defined(EPD_PANEL_42_SSD1683_BWR)
+    // The normal application framebuffer is 1bpp B/W. GxEPD2 clears its
+    // color plane to 0x00 for white/no-red pixels.
+    epdInit();
+    const int total = (W / 8) * H;
+    epdSendCommand(0x24);
+    for (int i = 0; i < total; i++) epdSendData(image[i]);
+    epdSendCommand(0x26);
+    for (int i = 0; i < total; i++) epdSendData(0x00);
+    epdSendCommand(0x22);
+    epdSendData(0xF7);
+    epdSendCommand(0x20);
+    epdWaitBusy(45000);
 #else
     epdInit();
 
@@ -442,9 +470,80 @@ void epdDisplay(const uint8_t *image) {
 #endif
 }
 
+void epdDisplayBwrTestPattern() {
+#if defined(EPD_PANEL_42_SSD1683_BWR)
+    static uint8_t blackPlane[IMG_BUF_LEN];
+    static uint8_t redPlane[IMG_BUF_LEN];
+    memset(blackPlane, 0xFF, sizeof(blackPlane)); // white background
+    memset(redPlane, 0x00, sizeof(redPlane));     // no red background
+
+    auto fillRect = [&](int x, int y, int w, int h, uint8_t color) {
+        for (int py = y; py < y + h; ++py) {
+            for (int px = x; px < x + w; ++px) {
+                const int index = py * ROW_BYTES + px / 8;
+                const uint8_t mask = (uint8_t)(0x80 >> (px & 7));
+                if (color == 0) { // black
+                    blackPlane[index] &= (uint8_t)~mask;
+                    redPlane[index] &= (uint8_t)~mask;
+                } else if (color == 1) { // red (GxEPD2 inverted color plane)
+                    blackPlane[index] |= mask;
+                    redPlane[index] |= mask;
+                } else { // white
+                    blackPlane[index] |= mask;
+                    redPlane[index] &= (uint8_t)~mask;
+                }
+            }
+        }
+    };
+
+    // Wide separated swatches make color polarity and plane overlap obvious.
+    fillRect(32, 40, 336, 58, 0);
+    fillRect(32, 121, 336, 58, 1);
+    fillRect(32, 202, 336, 58, 2);
+    // Alternating black/red/white blocks verify that all three can coexist.
+    for (int i = 0; i < 12; ++i) fillRect(32 + i * 28, 270, 24, 20, i % 3);
+
+    epdInit();
+    const int total = IMG_BUF_LEN;
+    epdSendCommand(0x24);
+    for (int i = 0; i < total; ++i) epdSendData(blackPlane[i]);
+    epdSendCommand(0x26);
+    for (int i = 0; i < total; ++i) epdSendData(redPlane[i]);
+    epdSendCommand(0x22);
+    epdSendData(0xF7);
+    epdSendCommand(0x20);
+    epdWaitBusy(45000);
+#endif
+}
+
 void epdDisplay2bpp(const uint8_t *image2bpp) {
 #if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
     epdSend2bppAndRefresh(image2bpp);
+#elif defined(EPD_PANEL_42_SSD1683_BWR)
+    // Server palette indices: 0=black, 1=white, 3=red (2=yellow, unsupported).
+    epdInit();
+    const int total = (W / 8) * H;
+    for (int plane = 0; plane < 2; plane++) {
+        epdSendCommand(plane == 0 ? 0x24 : 0x26);
+        for (int y = 0; y < H; y++) {
+            for (int xbyte = 0; xbyte < W / 8; xbyte++) {
+                uint8_t out = 0;
+                for (int bit = 0; bit < 8; bit++) {
+                    int x = xbyte * 8 + bit;
+                    int pixel = y * W + x;
+                    uint8_t color = (image2bpp[pixel >> 2] >> (6 - ((pixel & 3) * 2))) & 0x03;
+                    bool set = plane == 0 ? color != 0 : color == 3 || color == 2;
+                    if (set) out |= (uint8_t)(0x80 >> bit);
+                }
+                epdSendData(out);
+            }
+        }
+    }
+    epdSendCommand(0x22);
+    epdSendData(0xF7);
+    epdSendCommand(0x20);
+    epdWaitBusy(45000);
+    (void)total;
 #else
     (void)image2bpp;
     epdDisplay(imgBuf);

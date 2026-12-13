@@ -37,6 +37,7 @@ from core.config_store import (
 )
 from core.context import extract_location_settings, get_date_context, get_weather
 from core.pipeline import generate_and_render
+from core.image_processing import quantize_image_for_eink
 from core.renderer import image_to_bmp_bytes, image_to_png_bytes, image_to_raw_2bpp, render_error
 from core.schemas import RenderQuery
 from core.stats_store import get_latest_heartbeat
@@ -101,11 +102,14 @@ async def render(
             if pushed_payload and pushed_payload.get("image"):
                 try:
                     with Image.open(io.BytesIO(pushed_payload["image"])) as pushed_img:
-                        if params.colors >= 3 and pushed_img.mode == "P":
-                            img = pushed_img.copy()
+                        if params.colors >= 3:
+                            rgb = pushed_img.convert("RGB")
+                            if rgb.size != (params.w, params.h):
+                                rgb = rgb.resize((params.w, params.h), Image.Resampling.LANCZOS)
+                            img = quantize_image_for_eink(rgb, colors=3)
                         else:
                             img = pushed_img.convert("1")
-                        if img.size != (params.w, params.h):
+                        if params.colors < 3 and img.size != (params.w, params.h):
                             img = img.resize((params.w, params.h), Image.NEAREST)
                     if params.colors >= 3 and img.mode == "P":
                         out_bytes = image_to_raw_2bpp(img)

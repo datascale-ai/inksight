@@ -616,7 +616,11 @@ bool fetchBMP(bool nextMode, bool *isFallback, String *renderedModeIdOut) {
     int effectiveRefreshMin = cfgSleepMin;
 #endif
 #if EPD_BPP >= 2
+#if defined(EPD_PANEL_42_SSD1683_BWR)
+    const int colorCapability = 3;
+#else
     const int colorCapability = 4;
+#endif
 #else
     const int colorCapability = 2;
 #endif
