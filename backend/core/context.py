@@ -16,13 +16,11 @@ from tenacity import (
     wait_exponential,
     retry_if_exception_type,
 )
-from zhdate import ZhDate
 
 from .config import (
     WEEKDAY_CN,
     MONTH_CN,
     SOLAR_FESTIVALS,
-    LUNAR_FESTIVALS,
     IDIOMS,
     POEMS,
     CITY_COORDINATES,
@@ -40,6 +38,7 @@ from .config import (
     QWEATHER_PROJECT_ID,
     _QWEATHER_ICON_TO_WMO,
 )
+from .lunar import get_lunar_festival
 
 _context_cache: dict[str, tuple[Any, float]] = {}
 
@@ -864,8 +863,7 @@ async def get_date_context() -> dict:
     festival = SOLAR_FESTIVALS.get((now.month, now.day), "")
     
     try:
-        lunar = ZhDate.from_datetime(now)
-        lunar_festival = LUNAR_FESTIVALS.get((lunar.lunar_month, lunar.lunar_day), "")
+        lunar_festival = get_lunar_festival(now)
         if lunar_festival and not festival:
             festival = lunar_festival
     except ValueError:
