@@ -30,6 +30,7 @@ from .content import _build_context_str, _build_style_instructions, _call_llm, _
 from .db import get_cache_db
 from .errors import LLMKeyMissingError
 from .layout_presets import expand_layout_presets
+from .lunar import format_lunar_date, get_lunar_day_name, get_lunar_festival, get_solar_term
 
 logger = logging.getLogger(__name__)
 
@@ -966,11 +967,10 @@ async def _generate_computed_content(mode_def: dict, content_cfg: dict, fallback
             lunar_date = fallback.get("lunar_date", "")
             lunar_date_display = fallback.get("lunar_date_display", "")
             try:
-                from zhdate import ZhDate
                 lunar_source = datetime.fromisoformat(_resolve_almanac_date(date_ctx))
-                lunar_date = f"农历{ZhDate.from_datetime(lunar_source).chinese()}"
+                lunar_date = f"农历{format_lunar_date(lunar_source)}"
                 lunar_date_display = _normalize_lunar_display(lunar_date)
-            except (ImportError, ValueError, OverflowError):
+            except (ValueError, OverflowError):
                 lunar_date = fallback.get("lunar_date", "")
                 lunar_date_display = fallback.get("lunar_date_display", "")
             result.update({
@@ -1209,8 +1209,7 @@ async def _generate_computed_content(mode_def: dict, content_cfg: dict, fallback
 
     if provider == "calendar_grid":
         import calendar as cal_mod
-        from zhdate import ZhDate
-        from .config import SOLAR_FESTIVALS, LUNAR_FESTIVALS, SOLAR_TERMS
+        from .config import SOLAR_FESTIVALS
 
         lang = kwargs.get("language", "zh")
         is_en = lang == "en"
@@ -1272,11 +1271,6 @@ async def _generate_computed_content(mode_def: dict, content_cfg: dict, fallback
                     result[easter_d] = "Easter"
             return result
 
-        LUNAR_DAY_NAMES = [
-            "", "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
-            "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
-            "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十",
-        ]
         _MONTH_EN = ["", "January", "February", "March", "April", "May", "June",
                      "July", "August", "September", "October", "November", "December"]
 
@@ -1329,14 +1323,10 @@ async def _generate_computed_content(mode_def: dict, content_cfg: dict, fallback
                     today_festival = hol
                 continue
             solar_fest = SOLAR_FESTIVALS.get((month, d), "")
-            solar_term = SOLAR_TERMS.get((year, month, d), "")
-            try:
-                zh = ZhDate.from_datetime(datetime(year, month, d))
-                lunar_fest = LUNAR_FESTIVALS.get((zh.lunar_month, zh.lunar_day), "")
-                lunar_name = LUNAR_DAY_NAMES[zh.lunar_day] if zh.lunar_day < len(LUNAR_DAY_NAMES) else ""
-            except (ValueError, OverflowError):
-                lunar_fest = ""
-                lunar_name = ""
+            current = datetime(year, month, d)
+            solar_term = get_solar_term(current)
+            lunar_fest = get_lunar_festival(current)
+            lunar_name = get_lunar_day_name(current)
 
             if solar_fest or lunar_fest:
                 day_labels[ds] = solar_fest or lunar_fest
@@ -1349,11 +1339,7 @@ async def _generate_computed_content(mode_def: dict, content_cfg: dict, fallback
                 day_label_types[ds] = "lunar"
 
             if d == day:
-                try:
-                    zh_today = ZhDate.from_datetime(now)
-                    today_lunar = f"农历{zh_today.chinese()}"
-                except (ValueError, OverflowError):
-                    today_lunar = ""
+                today_lunar = f"农历{format_lunar_date(now)}"
                 today_festival = solar_fest or lunar_fest or solar_term
 
         today_key = f"{month}-{day}"
