@@ -210,6 +210,10 @@ pio device monitor
 - `firmware/platformio.ini`
 - `docs/hardware.md`
 
+佳显 `GDEM042F86` 的 C3 Pro Mini 环境是：
+
+- `epd_42_gdem042f86_ssd2683_c3_promini`
+
 ## 9. 常用检查命令
 
 ### 后端

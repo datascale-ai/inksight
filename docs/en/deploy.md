@@ -141,6 +141,10 @@ For other supported hardware profiles, see:
 - `firmware/platformio.ini`
 - `docs/hardware.md`
 
+The Good Display `GDEM042F86` ESP32-C3 Pro Mini environment is:
+
+- `epd_42_gdem042f86_ssd2683_c3_promini`
+
 ## 9. Useful verification commands
 
 ### Backend

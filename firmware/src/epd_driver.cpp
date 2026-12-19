@@ -1,7 +1,7 @@
 #include "epd_driver.h"
 #include "config.h"
 
-#if defined(EPD_PANEL_42_SSD1683_BW) || defined(EPD_PANEL_42_SSD1683_BWR) || defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_SSD1683_BW) || defined(EPD_PANEL_42_SSD1683_BWR) || defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
 
 // ── Software SPI (bit-bang) for 4.2" panels ──
 // Avoids Busy Timeout on ESP32-C3 with non-default pins; no GxEPD2 dependency.
@@ -32,12 +32,12 @@ static void epdSendData(uint8_t data) {
 static void epdWaitBusy(unsigned long maxMs = 0) {
     unsigned long t0 = millis();
     unsigned long timeoutMs = maxMs > 0 ? maxMs :
-#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
         45000;
 #else
         10000;
 #endif
-#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
     while (digitalRead(PIN_EPD_BUSY) == LOW) {
 #else
     while (digitalRead(PIN_EPD_BUSY) == HIGH) {
@@ -54,7 +54,7 @@ static void epdWaitBusy(unsigned long maxMs = 0) {
 }
 
 static void epdReset() {
-#if defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
     delay(20);
     digitalWrite(PIN_EPD_RST, LOW);  delay(40);
     digitalWrite(PIN_EPD_RST, HIGH); delay(50);
@@ -106,6 +106,76 @@ void gpioInit() {
     digitalWrite(PIN_EPD_CS,  HIGH);
     digitalWrite(PIN_EPD_SCK, LOW);
 }
+
+#if defined(EPD_PANEL_42_GDEM042F86)
+// Official GDEM042F86 sample: EPD_init() plus optional EPD_init_Fast() LUT.
+static void epdInitGdem042f86(bool fast) {
+    epdReset();
+    epdWaitBusy();
+
+    epdSendCommand(0x06);  // BTST
+    epdSendData(0x0F);
+    epdSendData(0x8B);
+    epdSendData(0x9C);
+    epdSendData(0x96);
+
+    epdSendCommand(0x00);  // PSR
+    epdSendData(0x2F);
+    epdSendData(0x69);
+
+    epdSendCommand(0x01);  // PWR
+    epdSendData(0x07);
+    epdSendData(0xF0);
+
+    epdSendCommand(0x50);  // CDI
+    epdSendData(0x37);
+
+    epdSendCommand(0x61);  // TRES
+    epdSendData(W >> 8);
+    epdSendData(W & 0xFF);
+    epdSendData(H >> 8);
+    epdSendData(H & 0xFF);
+
+    epdSendCommand(0x62);
+    epdSendData(0x64);
+    epdSendData(0x53);
+
+    epdSendCommand(0x65);  // GSST
+    epdSendData(0x00);
+    epdSendData(0x00);
+    epdSendData(0x00);
+    epdSendData(0x00);
+
+    epdSendCommand(0x30);  // PLL
+    epdSendData(0x08);
+
+    epdSendCommand(0xE9);
+    epdSendData(0x01);
+
+    epdSendCommand(0x04);  // Power on
+    epdWaitBusy();
+
+    if (!fast) return;
+
+    epdSendCommand(0xEF);
+    epdSendData(0x01);
+
+    epdSendCommand(0xF6);
+    epdSendData(0x15);
+
+    epdSendCommand(0xEF);
+    epdSendData(0x00);
+
+    epdSendCommand(0xE0);
+    epdSendData(0x02);
+
+    epdSendCommand(0xE6);
+    epdSendData(0x5A);
+
+    epdSendCommand(0xA5);
+    epdWaitBusy();
+}
+#endif
 
 // ── EPD full init (standard mode) ──
 
@@ -171,6 +241,8 @@ void epdInit() {
 
     epdSendCommand(0xE9);
     epdSendData(0x01);
+#elif defined(EPD_PANEL_42_GDEM042F86)
+    epdInitGdem042f86(false);
 #elif defined(EPD_PANEL_42_GDEM042F52)
     epdReset();
 
@@ -246,6 +318,8 @@ void epdInit() {
 void epdInitFast() {
 #if defined(EPD_PANEL_42_DKE_RY683)
     epdInit();
+#elif defined(EPD_PANEL_42_GDEM042F86)
+    epdInitGdem042f86(true);
 #elif defined(EPD_PANEL_42_GDEM042F52)
     delay(100);
     epdReset();
@@ -370,7 +444,9 @@ static void epdWriteMapped2bpp(const uint8_t *buf2bpp) {
         epdSendData(dst);
     }
 }
+#endif
 
+#if defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
 static void epdPowerOff() {
     epdSendCommand(0x02);
     epdSendData(0x00);
@@ -378,11 +454,12 @@ static void epdPowerOff() {
 }
 #endif
 
-static void epdSend2bppAndRefresh(const uint8_t *buf2bpp) {
+static void epdSend2bppAndRefresh(const uint8_t *buf2bpp, bool fast) {
     for (int attempt = 0; attempt < 3; attempt++) {
         unsigned long t0 = millis();
         Serial.printf("[EPD] attempt %d start BUSY=%d\n", attempt, digitalRead(PIN_EPD_BUSY));
-        epdInit();
+        if (fast) epdInitFast();
+        else epdInit();
         Serial.printf("[EPD] init done %lums BUSY=%d\n", millis()-t0, digitalRead(PIN_EPD_BUSY));
 #if defined(EPD_PANEL_42_GDEM042F52)
         epdWriteMapped2bpp(buf2bpp);
@@ -393,7 +470,7 @@ static void epdSend2bppAndRefresh(const uint8_t *buf2bpp) {
         }
 #endif
         Serial.printf("[EPD] data done %lums\n", millis()-t0);
-#if defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
         epdSendCommand(0x12);
         epdSendData(0x00);
         epdWaitBusy();
@@ -425,7 +502,7 @@ static void epdSend2bppAndRefresh(const uint8_t *buf2bpp) {
 }
 
 void epdDisplay(const uint8_t *image) {
-#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
     if (!ensureColorBuf()) { Serial.println("[EPD] colorBuf alloc failed"); return; }
     int rowBytes = W / 8;
     int out = 0;
@@ -434,7 +511,7 @@ void epdDisplay(const uint8_t *image) {
             colorBuf[out++] = packMonoPixelGroup(image, rowBytes, y, x);
         }
     }
-    epdSend2bppAndRefresh(colorBuf);
+    epdSend2bppAndRefresh(colorBuf, false);
 #elif defined(EPD_PANEL_42_SSD1683_BWR)
     // The normal application framebuffer is 1bpp B/W. GxEPD2 clears its
     // color plane to 0x00 for white/no-red pixels.
@@ -517,8 +594,11 @@ void epdDisplayBwrTestPattern() {
 }
 
 void epdDisplay2bpp(const uint8_t *image2bpp) {
-#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
-    epdSend2bppAndRefresh(image2bpp);
+#if defined(EPD_PANEL_42_GDEM042F86)
+    // Color frames use the official ~12s fast waveform.
+    epdSend2bppAndRefresh(image2bpp, true);
+#elif defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+    epdSend2bppAndRefresh(image2bpp, false);
 #elif defined(EPD_PANEL_42_SSD1683_BWR)
     // Server palette indices: 0=black, 1=white, 3=red (2=yellow, unsupported).
     epdInit();
@@ -555,7 +635,7 @@ void epdDisplay2bpp(const uint8_t *image2bpp) {
 // 4-color panels: falls back to epdDisplay (no register-level deep clear).
 
 void epdDisplayDeepClear(const uint8_t *image) {
-#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
     epdDisplay(image);
 #else
     epdInit();
@@ -614,6 +694,16 @@ void epdDisplayFast(const uint8_t *image) {
     epdSendData(0x00);
     epdWaitBusy();
     epdPowerOff();
+#elif defined(EPD_PANEL_42_GDEM042F86)
+    if (!ensureColorBuf()) { Serial.println("[EPD] colorBuf alloc failed"); return; }
+    int rowBytes = W / 8;
+    int out = 0;
+    for (int y = 0; y < H; y++) {
+        for (int x = 0; x < W; x += 4) {
+            colorBuf[out++] = packMonoPixelGroup(image, rowBytes, y, x);
+        }
+    }
+    epdSend2bppAndRefresh(colorBuf, true);
 #elif defined(EPD_PANEL_42_DKE_RY683)
     epdDisplay(image);
 #else
@@ -645,7 +735,7 @@ void epdPartialDisplay(uint8_t *data, int xStart, int yStart, int xEnd, int yEnd
 }
 
 bool epdSupportsPartialRefresh() {
-#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
     return false;
 #else
     return true;
@@ -653,7 +743,7 @@ bool epdSupportsPartialRefresh() {
 }
 
 void epdPartialDisplayWithOld(uint8_t *data, const uint8_t *oldData, int xStart, int yStart, int xEnd, int yEnd) {
-#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
     (void)data;
     (void)oldData;
     (void)xStart;
@@ -721,7 +811,7 @@ void epdPartialDisplayWithOld(uint8_t *data, const uint8_t *oldData, int xStart,
 // ── EPD sleep ───────────────────────────────────────────────
 
 void epdSleep() {
-#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52)
+#if defined(EPD_PANEL_42_DKE_RY683) || defined(EPD_PANEL_42_GDEM042F52) || defined(EPD_PANEL_42_GDEM042F86)
     epdSendCommand(0x07);
     epdSendData(0xA5);
     delay(200);
@@ -945,7 +1035,7 @@ void epdSleep() {
   GxEPD2_BW<GxEPD2_750_T7, GxEPD2_750_T7::HEIGHT / 4> display(
       GxEPD2_750_T7(PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY));
 #else
-  #error "No EPD panel type defined. Use -DEPD_PANEL_42_SSD1683_BW, -DEPD_PANEL_42_DKE_RY683, -DEPD_PANEL_42_GDEM042F52, -DEPD_PANEL_42_GXEPD2_T81, -DEPD_PANEL_42_GXEPD2_GYE042A87, -DEPD_PANEL_42_GXEPD2_420, -DEPD_PANEL_42_GXEPD2_M01, -DEPD_PANEL_29, -DEPD_PANEL_583_UC8179, -DEPD_PANEL_583, or -DEPD_PANEL_75"
+  #error "No EPD panel type defined. Use -DEPD_PANEL_42_SSD1683_BW, -DEPD_PANEL_42_DKE_RY683, -DEPD_PANEL_42_GDEM042F52, -DEPD_PANEL_42_GDEM042F86, -DEPD_PANEL_42_GXEPD2_T81, -DEPD_PANEL_42_GXEPD2_GYE042A87, -DEPD_PANEL_42_GXEPD2_420, -DEPD_PANEL_42_GXEPD2_M01, -DEPD_PANEL_29, -DEPD_PANEL_583_UC8179, -DEPD_PANEL_583, or -DEPD_PANEL_75"
 #endif
 
 static bool _initialized = false;

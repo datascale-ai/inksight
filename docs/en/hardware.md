@@ -33,7 +33,7 @@ To make sourcing parts easier, we've organized three mainstream hardware purchas
 The classic DIY approach: buy a standard ESP32-C3 dev board, a display driver board, and a bare e-paper screen, then connect them with Dupont wires.
 - **ESP32-C3 Dev Board**: Standard board (pre-soldered pins) with a dedicated serial chip for stable debugging.
 - **Display Driver Board**: Used to connect the bare screen to the ESP32.
-- **4.2-inch E-paper (Bare Screen)**: Zhongjingyuan / Waveshare (B/W), or Dalian Good Display (B/W/R/Y 4-color).
+- **4.2-inch E-paper (Bare Screen)**: Zhongjingyuan / Waveshare (B/W), or Dalian Good Display (B/W/R/Y 4-color). Good Display 4-color panels currently include `GDEM042F52` (JD79668) and `GDEM042F86` (SSD2683).
 - **Dupont Wires**: Female-to-Female.
 
 ### Scheme 2: Integrated Driver Board (Cleanest Wiring)
@@ -65,6 +65,13 @@ The default environment is `epd_42_wsv2_ssd1683_c3_promini`, and all public-faci
 If you want to inspect other built-in profiles in code, see:
 
 - `firmware/platformio.ini`
+
+For Good Display 4.2-inch 4-color panels, choose the firmware by model:
+
+- `GDEM042F52`: `epd_42_gdem042f52_jd79668_c3_promini`
+- `GDEM042F86`: `epd_42_gdem042f86_ssd2683_c3_promini`
+
+If you use the Good Display `DESPI-C02` adapter, set P3 to **2.2** for 4-color and SSD-driver panels.
 
 For a first build, the default **4.2-inch** setup is still the recommended path.
 
