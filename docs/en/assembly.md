@@ -15,7 +15,7 @@ This guide helps you complete basic assembly in 10-20 minutes.
 
 ## 2. Recommended wiring for 4.2-inch + ESP32-C3 / ESP32-S3
 
-If you use the recommended build (`epd_42_wsv2_ssd1683_c3_promini`), wire it like this:
+If you use the recommended build (`epd_42_wsv2_ssd1683_c3_promini`), wire it like this. Good Display `GDEM042F86` uses the same ESP32-C3 pins, with firmware environment `epd_42_gdem042f86_ssd2683_c3_promini`.
 
 ### ESP32-C3 Pro mini (`epd_42_wsv2_ssd1683_c3_promini`)
 
@@ -142,6 +142,6 @@ For the ESP32-S3 N16R8 build, the critical path is: `GPIO7` ↔ display `BUSY`.
 
 Once your hardware is assembled and verified, your device is ready. Follow these steps to complete the software setup:
 
-1. **Install Firmware**: Read the [Web Flasher Guide](flash) to flash the firmware to your ESP32 directly from your browser.
-2. **Configure Device**: Read the [Device Configuration Guide](config) to connect your device to Wi-Fi and choose display modes.
+1. **Install Firmware**: Read the [Web Flasher Guide](flash) to flash the firmware to your ESP32 directly from your browser. For Good Display `GDEM042F86`, use `epd_42_gdem042f86_ssd2683_c3_promini`.
+2. **Configure Device**: A freshly flashed device with no saved Wi-Fi enters provisioning automatically. When the screen shows `SETUP WIFI`, join `InkSight-xxxxx` and open `192.168.4.1`. Then use the [Device Configuration Guide](config) to choose display modes.
 3. **Setup AI Compute**: Read the [Configure API Key](api-key) guide to provide your LLM API keys for AI content generation.

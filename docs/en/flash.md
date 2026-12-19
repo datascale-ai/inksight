@@ -24,6 +24,8 @@ The current flasher page shows the step-by-step guide, firmware source selector,
 4. Click flash and wait for completion
 5. Observe the serial logs after flashing to confirm normal boot
 
+Good Display `GDEM042F86` needs `epd_42_gdem042f86_ssd2683_c3_promini`. Do not flash the `GDEM042F52` `jd79668` firmware. A freshly flashed device enters Wi-Fi provisioning automatically, the same as the other firmware builds.
+
 ## 3. Firmware Sources & Proxy
 
 The WebApp fetches firmware release info via:
