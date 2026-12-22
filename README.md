@@ -1,140 +1,90 @@
-English | [中文](README_ZH.md)
+# InkSight 3.7 寸墨水屏（WFT0371CZ78 / 240×416 三色）ESP32-C3 适配说明
 
-# InkSight
+## 结论
 
-> A calm e-ink desk companion with one website for flashing, configuration, preview, and discovering new modes.
+已适配成功并实测点亮，屏幕显示完全正确。
 
-Official website: [https://www.inksight.site](https://www.inksight.site)
+- 屏幕排线丝印：**WFT0371CZ78**（3.7 寸，240×416，黑白红三色，SPI，不支持快刷）
+- 主控：ESP32-C3（原生 USB，COM9）
+- 最终固件：`inksight_epd37_wft0371_wft_c3_promini_merged.bin`（从 0x0 烧录，已烧入设备）
 
-![InkSight](images/intro_eng.jpg)
+## 接线（与 InkSight 官方 ESP32-C3 方案一致，无需改引脚）
 
-## Why It Stands Out
+| ESP32-C3 | 墨水屏 |
+|---|---|
+| GPIO4 | CLK / SCK |
+| GPIO6 | DIN / MOSI |
+| GPIO7 | CS |
+| GPIO1 | DC |
+| GPIO2 | RST |
+| GPIO10 | BUSY |
+| 3V3 | VCC |
+| GND | GND |
 
-InkSight turns a small e-ink screen into a quiet, always-visible information surface for your desk.
-Instead of another glowing notification feed, it gives you useful, beautiful, and customizable content in a paper-like form.
+其他：配置按键 GPIO9，LED GPIO3，电池 ADC GPIO0。
 
-- **Useful at a glance** — weather, countdowns, memos, habits, briefings, and daily prompts
-- **Made for desks** — a paper-like e-ink display that stays visible without adding screen fatigue
-- **Beautiful and varied** — 24 built-in modes, from practical dashboards to more atmospheric content
-- **A one-stop website experience** — beginner-friendly browser flashing, online setup, preview, and mode discovery
-- **Open and extensible** — firmware, backend, web configuration, and the JSON mode system are all designed to be expanded over time, including future hardware design files
+## 适配思路（关键经验）
 
-## One Website, End to End
+1. WFT0371CZ78 和 InkSight 已支持的 4.2 寸 WFT0420CZ15 是同一套 WFT/UC81xx 风格指令集。
+   官方 `epd_42_wft0cz15_bwr_c3_promini` 固件能点亮这块屏，但分辨率不对——因为该驱动按
+   400×300 送数（50 字节/行 × 300 行 = 15000 字节），而这块屏要 240×416（30 字节/行 × 416 行 = 12480 字节）。
+   初始化函数 `EPD_Init_4in2b` 并不显式写 0x61 分辨率，靠控制器 OTP 默认值，所以换尺寸只需要改送数几何。
+2. 面板原生是 240(W)×416(H) 竖屏；InkSight 界面是横向画布。所以新增 `EPD_PANEL_37_WFT` 分支：
+   逻辑画布 `EPD_WIDTH=416 / EPD_HEIGHT=240`，在 `epdDisplay`（1bpp）和 `epdDisplay2bpp`（三色 2bpp）
+   里把画布旋转 90°（`dx = sy, dy = EPD_WIDTH - 1 - sx`）后按 30×416 写入 0x10 / 0x13 两个平面，
+   颜色极性沿用原 WFT 驱动不动。
+3. 试过走 GxEPD2 的 UC8253 驱动类（`GxEPD2_370_GDEY037T03`，按佳显 GDEY037Z03 推测），烧录后串口无输出、
+   疑似卡在驱动初始化，说明这块屏不是 UC8253 那套初始化，放弃。
 
-The website brings the whole user flow together in one place.
-Even if you are completely new to e-paper devices, ESP32 boards, or WebSerial, the product is designed so you can get started by following the UI step by step instead of assembling your own toolchain first.
+## 源码改动（基于 datascale-ai/inksight main 分支）
 
-- **Flash firmware in the browser** with the Web Flasher, without starting from a local flashing setup
-- **Configure devices online** with modes, preferences, refresh strategy, and per-mode overrides
-- **Preview content before saving** so the final e-ink result is visible in advance
-- **Try it even without a device** through the no-device demo flow
-- **Discover community creations** in the mode plaza, then install and reuse ideas shared by other users
+1. `firmware/platformio.ini`：新增
+   ```ini
+   [env:epd_37_wft_c3_promini]
+   extends = common
+   board = esp32-c3-devkitm-1
+   build_flags =
+       -DBOARD_PROFILE_ESP32_C3
+       -DARDUINO_USB_MODE=1
+       -DARDUINO_USB_CDC_ON_BOOT=1
+       -DEPD_WIDTH=416
+       -DEPD_HEIGHT=240
+       -DEPD_PANEL_37_WFT
+       -DEPD_BPP=2
+       -DALLOW_INSECURE_FALLBACK=0
+   ```
+2. `firmware/src/epd_driver.cpp`：`#elif defined(EPD_PANEL_42_WFT)` 分支扩为 `|| defined(EPD_PANEL_37_WFT)`，
+   在 `epdDisplay` 和 `epdDisplay2bpp` 内为 37_WFT 增加旋转送数逻辑（见上）。
+3. `firmware/src/epd_wft.h`、`epd4in2_wft.h`：文件级宏守卫改为 `42_WFT || 37_WFT`。
+4. Windows 构建兼容性修复（与屏幕无关，Linux 下不需要）：
+   - `src/network.h` 改名 `ink_net.h`（避免 Windows 大小写不敏感下和 Arduino 的 `Network.h` 冲突）
+   - `main.cpp` 的 `esp_deep_sleep_enable_gpio_wakeup` 在 IDF 6.x 已改名，加版本宏分支改用
+     `esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown`
+5. 合并固件：platform espressif32 9.0.0 下仓库自带 `merge_firmware.py` 报 `KeyError: 'tool-esptoolpy'`，
+   改为手动合并：
+   ```
+   esptool --chip esp32c3 merge-bin --flash-mode dio --flash-freq 80m --flash-size 4MB -o firmware_merged.bin \
+     0x0 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 firmware.bin
+   ```
 
-This makes InkSight feel less like a kit with scattered tools and more like a complete product experience.
+## 烧录 / 使用
 
-## Rich Mode Library
+```
+esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x0 inksight_epd37_wft0371_wft_c3_promini_merged.bin
+```
 
-InkSight currently ships with **24 built-in modes**, including:
+首次启动进配网：连热点 `InkSight-0000`（密码空），浏览器打开 `192.168.4.1` 配置 WiFi 和服务器。
+配网模式 10 分钟超时会自动进深睡（USB CDC 会掉线，按 RST 或重插可唤醒）。
 
-- **Daily Picks** — quotes, books, facts, and seasonal context
-- **Weather Dashboard** — live weather with practical advice
-- **Poetry / Zen / Stoic** — calm, reflective content for focused desks
-- **AI Briefing** — technology highlights and AI insights
-- **ArtWall** — black-and-white AI artwork tailored to context
-- **Memo / Countdown / Habit / Fitness** — practical everyday desk utilities
+## 遗留观察
 
-You can also:
+- 串口在 `EPD_showB` 刷新阶段会打印 `EPD_WaitUntilIdle timeout!`（原驱动 10 秒超时），但屏幕实际显示正确。
+  源码里已把 37_WFT 的超时放宽到 35 秒（三色全刷通常 15-26 秒），该改动未重新编译进当前固件。
+- 三色（红）通道：当前显示的是黑白配网页，红色未专门验证；如果后续模式里红色异常再调 0x13 平面极性。
+- 之前编的 480×280（GxEPD2_370_TC1）和 UC8253（GxEPD2_370_GDEY037T03）两个固件版本均已作废。
 
-- **create custom modes**
-- **save them to your device**
-- **share them to the mode plaza**
-- **install community-created modes**
+## 构建环境备忘（本机）
 
-## Recommended Hardware
-
-InkSight is easiest to build with the following setup:
-
-| Part | Recommended choice |
-|------|--------------------|
-| MCU | ESP32-C3 development board |
-| Display | 4.2-inch SPI e-paper display |
-| Power | USB for development, optional lithium battery build (recommended `505060-2000mAh` + TP5000) |
-| Cost | Typical DIY BOM around **CNY 220** |
-
-> **For detailed purchasing schemes and part links**, please refer to the [**Hardware Purchasing Guide**](docs/en/bom.md) (Note: links are mostly for Taobao, but equivalent parts can be found on AliExpress/Amazon).
-
-The public documentation and setup flow are centered on **ESP32-C3 + 4.2-inch e-paper**.
-
-For a first build, start with **ESP32-C3 + 4.2-inch e-paper**.
-
-## Explore the Official Website
-
-![Official Website](images/official_web_screenshot_eng.png)
-
-If you want to get a feel for the product before buying parts or setting up anything locally, the official website is the best place to start:
-
-- **Homepage** — a quick overview of the product and how the experience fits together
-- **Web flasher** — browser-based firmware flashing, with a walkthrough video here: [`Flashing tutorial`](https://www.bilibili.com/video/BV1aWcQzQE3r/?spm_id_from=333.1387.homepage.video_card.click&vd_source=166ea338ef8c38d7904da906b88ef0b7)
-- **Device configuration** — once a device is flashed, this is where you configure what it shows
-- **Mode plaza** — browse community-made creations, publish your own, or install modes shared by other users
-- **No-device demo** — try the experience even if you do not own the hardware yet
-
-## Build the Device
-
-If you enjoy DIY hardware and want to build your own InkSight unit, or if you already have the parts but are not sure how to wire and assemble them, start here:
-
-![Build the Device](images/build-device.png)
-
-You can also follow the step-by-step assembly video here: [`Assembly tutorial`](https://www.bilibili.com/video/BV1spwKzUE6N?spm_id_from=333.788.videopod.sections&vd_source=166ea338ef8c38d7904da906b88ef0b7)
-
-We also provide the matching docs:
-
-- Hardware guide: [`docs/hardware.md`](docs/hardware.md)
-- Assembly guide: [`docs/assembly.md`](docs/assembly.md)
-- Flashing guide: [`docs/flash.md`](docs/flash.md)
-- Configuration guide: [`docs/config.md`](docs/config.md)
-
-## Community Showcase
-
-We are thrilled to see the amazing cases and custom PCBs created by the InkSight community! Here are some excellent community contributions:
-
-### 3D Printable Cases
-- **[Orange Desktop Case (MakerWorld)](https://makerworld.com/zh/@CANLAY)**
-  
-  <img src="images/community/case1.png" width="400">
-
-- **[Pink/Red Minimalist Cases (MakerWorld)](https://makerworld.com/zh/@CANLAY)**
-  
-  <img src="images/community/case2.png" width="400">
-  <img src="images/community/case3.png" width="400">
-
-- **[Huawei Nova 14 Color Display Phone Case 3.98-inch 4-Color E-ink Screen](https://makerworld.com.cn/zh/models/2399226-gu-jian-kai-yuan-diy-hua-wei-nova14cai-xian-shou-j#profileId-2744953)**
-
-  <img src="images/community/case4.png" width="400">
-
-### Custom PCBs
-- **[InkSight 4.2" Custom Driver Board (OSHWHUB)](https://oshwhub.com/kidstory/4-2)**
-  
-  <img src="images/community/pcb1.png" width="400">
-
-- **[Moyu AI E-ink Screen (Verified)](https://oshwhub.com/qq173972819/project_mqihrlpc)**
-  
-  <img src="images/community/pcb2.png" width="400">
-
-## Self-Host or Develop
-
-If you are a developer, want to run your own local deployment, or want to go beyond the hosted website and build custom integrations or workflows, start here:
-
-- Deployment guide: [`docs/en/deploy.md`](docs/en/deploy.md)
-- 中文部署文档：[`docs/deploy.md`](docs/deploy.md)
-- Architecture: [`docs/en/architecture.md`](docs/en/architecture.md)
-- API: [`docs/en/api.md`](docs/en/api.md)
-- Plugin / extension development: [`docs/en/plugin-dev.md`](docs/en/plugin-dev.md)
-
-## Community
-
-- Discord: [https://discord.gg/5Ne6D4YNf](https://discord.gg/5Ne6D4YNf)
-- QQ 群: [1026120682](http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=kha7gD4FzS3ld_f9bx_TlLIj94Oyoip1&authKey=n4yACMiVaMagSs5HUH5HLw%2BhXdKRFjCDI4rAt7zdVym7yTeXwMxTkWqUjE9jzjXo&noverify=0&group_code=1026120682)
-- BiliBili: [https://www.bilibili.com/video/BV1nSNcziE7q/](https://www.bilibili.com/video/BV1nSNcziE7q/)
-
-![QQ Group QR Code](images/QQ_EN.jpg)
+- PlatformIO Core 6.2.0：`C:\Users\yjunj\.workbuddy\binaries\python\envs\default`
+- 必须设 `PLATFORMIO_CORE_DIR=D:\pio`（默认 `~/.platformio` 路径过长，工具链解压失败）
+- `D:\pio\packages\toolchain-riscv32-esp` 与 `toolchain-xtensa-esp-elf` 复用 `D:\Espressif\tools` 同版本工具链
