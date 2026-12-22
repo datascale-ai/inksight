@@ -8,6 +8,29 @@
 - 主控：ESP32-C3（原生 USB，COM9）
 - 最终固件：`inksight_epd37_wft0371_wft_c3_promini_merged.bin`（从 0x0 烧录，已烧入设备）
 
+## 固件下载与使用
+
+Release 页面：<https://github.com/yanjunjie/inksight/releases/tag/v0.6.0-wft0371cz78>
+
+附件直链（merged bin，含 bootloader + 分区表 + 应用，从 `0x0` 烧录）：
+
+```
+https://github.com/yanjunjie/inksight/releases/download/v0.6.0-wft0371cz78/inksight_epd37_wft0371_wft_c3_promini_merged.bin
+```
+
+烧录方式（任选其一）：
+
+1. **在线刷机页「手动 URL」模式**：把上面的附件直链填进去，校验后刷写（Chrome / Edge）。
+2. **本地 esptool**：
+
+   ```
+   esptool --chip esp32c3 --port COM9 --baud 460800 write-flash 0x0 inksight_epd37_wft0371_wft_c3_promini_merged.bin
+   ```
+
+3. **从源码编译**：`pio run -e epd_37_wft_c3_promini`（对应 ESP32-C3 原生 USB 口配置）。
+
+首次使用：烧录完成后设备自动重启进入配网模式，连热点 `InkSight-0000`（无密码），浏览器打开 `192.168.4.1` 配置 WiFi 与服务器。配网模式 10 分钟无操作会进入深度睡眠（USB 串口会掉线），按 RST 键或重新插拔 USB 可唤醒。
+
 ## 接线（与 InkSight 官方 ESP32-C3 方案一致，无需改引脚）
 
 | ESP32-C3 | 墨水屏 |
