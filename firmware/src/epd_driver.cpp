@@ -633,8 +633,8 @@ void epdSleep() {
 #endif
 }
 
-#elif defined(EPD_PANEL_42_WFT)
-// ── WFT042 4.2" Panel (Waveshare-compatible, supports BW and tricolor via EPD_BPP) ──
+#elif defined(EPD_PANEL_42_WFT) || defined(EPD_PANEL_37_WFT)
+// ── WFT 4.2" (400x300) / WFT0371CZ78 3.7" (240x416 native, landscape 416x240 UI) ──
 
 #include "epd_wft.h"
 
@@ -663,6 +663,37 @@ void epdInitFast() { epdInit(); }
 // ── BW full refresh ──
 
 void epdDisplay(const uint8_t *image) {
+#if defined(EPD_PANEL_37_WFT)
+    // WFT0371CZ78: panel RAM is 240(W) x 416(H) portrait; UI canvas is landscape 416x240.
+    // Rotate the 1bpp frame 90 degrees when streaming to panel RAM.
+    const int PW = 240, PH = 416, prow = PW / 8;
+    const int ptotal = prow * PH;
+    epdInit();
+
+    uint8_t *rot = (uint8_t *)malloc(ptotal);
+    if (!rot) { Serial.println("[EPD] 37 rotate alloc failed"); return; }
+    memset(rot, 0xFF, ptotal);
+    const int sw = EPD_WIDTH / 8;
+    for (int sy = 0; sy < EPD_HEIGHT; sy++) {
+        for (int sx = 0; sx < EPD_WIDTH; sx++) {
+            if (image[sy * sw + (sx >> 3)] & (0x80 >> (sx & 7))) continue; // white pixel
+            int dx = sy;
+            int dy = EPD_WIDTH - 1 - sx;
+            rot[dy * prow + (dx >> 3)] &= ~(0x80 >> (dx & 7));
+        }
+    }
+
+    EPD_SendCommand(0x10);
+    delay(2);
+    for (int i = 0; i < ptotal; i++) EPD_SendData(0xFF);
+
+    EPD_SendCommand(0x13);
+    delay(2);
+    for (int i = 0; i < ptotal; i++) EPD_SendData(rot[i]);
+
+    free(rot);
+    EPD_dispMass[EPD_dispIndex].show();
+#else
     int w = EPD_WIDTH / 8;
     epdInit();
 
@@ -679,6 +710,7 @@ void epdDisplay(const uint8_t *image) {
     }
 
     EPD_dispMass[EPD_dispIndex].show();
+#endif
 }
 
 // ── Deep clear (multi-cycle flush) ──
@@ -691,6 +723,61 @@ void epdDisplayDeepClear(const uint8_t *image) {
 
 void epdDisplay2bpp(const uint8_t *image2bpp) {
 #if EPD_BPP >= 2
+#if defined(EPD_PANEL_37_WFT)
+    // Rotate the 2bpp landscape canvas (416x240) into panel-native portrait RAM (240x416).
+    const int PW = 240, PH = 416, prow = PW / 8;
+    const int total = prow * PH;
+    epdInit();
+
+    uint8_t *blackBuf = (uint8_t *)malloc(total);
+    uint8_t *redBuf = (uint8_t *)malloc(total);
+    if (!blackBuf || !redBuf) {
+        Serial.println("[EPD] 2bpp buffer alloc failed");
+        free(blackBuf);
+        free(redBuf);
+        return;
+    }
+    memset(blackBuf, 0xFF, total);
+    memset(redBuf, 0x00, total);
+
+    for (int y = 0; y < EPD_HEIGHT; y++) {
+        for (int x = 0; x < EPD_WIDTH; x++) {
+            int index = (y * EPD_WIDTH + x) / 4;
+            int bitOffset = ((y * EPD_WIDTH + x) % 4) * 2;
+            uint8_t color = (image2bpp[index] >> (6 - bitOffset)) & 0x03;
+            if (color == 0x02) color = 0x01; // map yellow to red
+
+            int dx = y;
+            int dy = EPD_WIDTH - 1 - x;
+            int bufIndex = dy * prow + (dx / 8);
+            uint8_t mask = 0x80 >> (dx % 8);
+
+            if (color == 0x00) { // Black
+                blackBuf[bufIndex] &= ~mask;
+                redBuf[bufIndex] |= mask;
+            } else if (color == 0x01) { // Red
+                redBuf[bufIndex] |= mask;
+                blackBuf[bufIndex] |= mask;
+            } else { // White (0x03)
+                blackBuf[bufIndex] |= mask;
+                redBuf[bufIndex] &= ~mask;
+            }
+        }
+    }
+
+    EPD_SendCommand(0x10);
+    delay(2);
+    for (int i = 0; i < total; i++) EPD_SendData(blackBuf[i]);
+
+    EPD_SendCommand(0x13);
+    delay(2);
+    for (int i = 0; i < total; i++) EPD_SendData(redBuf[i]);
+
+    free(blackBuf);
+    free(redBuf);
+
+    EPD_dispMass[EPD_dispIndex].show();
+#else
     int w = EPD_WIDTH / 8;
     int total = w * EPD_HEIGHT;
     epdInit();
@@ -745,6 +832,7 @@ void epdDisplay2bpp(const uint8_t *image2bpp) {
     free(redBuf);
 
     EPD_dispMass[EPD_dispIndex].show();
+#endif
 #else
     epdDisplay(image2bpp);
 #endif

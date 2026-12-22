@@ -5,7 +5,7 @@
   *          Only compiled when EPD_PANEL_42_WFT is defined.
   ******************************************************************************
   */
-#ifdef EPD_PANEL_42_WFT
+#if defined(EPD_PANEL_42_WFT) || defined(EPD_PANEL_37_WFT)
 #ifndef EPD_WFT_H
 #define EPD_WFT_H
 /* SPI pin definition --------------------------------------------------------*/
@@ -173,10 +173,18 @@ void EPD_WaitUntilIdle()
     while(digitalRead(PIN_SPI_BUSY) == 0) {
         delay(100);
         timeout++;
+#if defined(EPD_PANEL_37_WFT)
+        // WFT0371CZ78 is a 3-colour panel: full refresh can take 15-26s.
+        if (timeout > 350) { // 35 seconds timeout
+            Serial.println("EPD_WaitUntilIdle timeout!");
+            break;
+        }
+#else
         if (timeout > 100) { // 10 seconds timeout
             Serial.println("EPD_WaitUntilIdle timeout!");
             break;
         }
+#endif
     }    
     Serial.println("EPD_WaitUntilIdle: done");
 }

@@ -23,7 +23,7 @@
 #include "audio_codec.h"
 #include "audio_service.h"
 #endif
-#include "network.h"
+#include "ink_net.h"
 #include "storage.h"
 #include "portal.h"
 
@@ -1526,7 +1526,11 @@ static void enterDeepSleep(int minutes, bool force) {
         gpio_pulldown_dis((gpio_num_t)PIN_CFG_BTN);
 #endif
 #if SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+#if defined(ESP_IDF_VERSION) && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+        esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(wakeMask, ESP_GPIO_WAKEUP_GPIO_LOW);
+#else
         esp_deep_sleep_enable_gpio_wakeup(wakeMask, ESP_GPIO_WAKEUP_GPIO_LOW);
+#endif
 #elif CONFIG_IDF_TARGET_ESP32
         esp_sleep_enable_ext1_wakeup(wakeMask, ESP_EXT1_WAKEUP_ALL_LOW);
 #else
