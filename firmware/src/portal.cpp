@@ -1,7 +1,7 @@
 #include "portal.h"
 #include "config.h"
 #include "storage.h"
-#include "network.h"
+#include "ink_net.h"
 
 #include <WiFi.h>
 #include <WebServer.h>

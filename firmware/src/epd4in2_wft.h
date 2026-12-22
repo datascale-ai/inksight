@@ -5,7 +5,7 @@
   *          Only compiled when EPD_PANEL_42_WFT is defined.
   ******************************************************************************
   */
-#ifdef EPD_PANEL_42_WFT
+#if defined(EPD_PANEL_42_WFT) || defined(EPD_PANEL_37_WFT)
 #ifndef EPD4IN2_WFT_H
 #define EPD4IN2_WFT_H
 
